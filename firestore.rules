@@ -1,0 +1,236 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        ('email_verified' in request.auth.token) &&
+        request.auth.token.email_verified == true &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email in ['deepakkamble.digital@gmail.com'];
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidProperty(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.priceInLakhs is number && data.priceInLakhs > 0 && data.priceInLakhs <= 50000 &&
+             data.priceDisplay is string && data.priceDisplay.size() >= 1 && data.priceDisplay.size() <= 40 &&
+             data.location is string && data.location.size() >= 2 && data.location.size() <= 60 &&
+             data.bhk is int && data.bhk >= 0 && data.bhk <= 20 &&
+             data.carpetAreaSqFt is int && data.carpetAreaSqFt >= 50 && data.carpetAreaSqFt <= 1000000 &&
+             data.type in ['Flat', 'Plot', 'Shop'] &&
+             data.category in ['Buy', 'Rent', 'Plot', 'Shop'] &&
+             data.floor is string && data.floor.size() >= 1 && data.floor.size() <= 40 &&
+             data.facing is string && data.facing.size() >= 1 && data.facing.size() <= 30 &&
+             data.furnished in ['Unfurnished', 'Semi-Furnished', 'Fully Furnished', 'N/A'] &&
+             data.parking is string && data.parking.size() >= 1 && data.parking.size() <= 40 &&
+             data.reraNumber is string && data.reraNumber.size() <= 50 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.images is list && data.images.size() <= 5 &&
+             (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 180000)) &&
+             data.verified is bool &&
+             data.featured is bool &&
+             data.status in ['approved', 'archived'] &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128;
+    }
+
+    function isValidUserListing(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 80 &&
+             data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 15 &&
+             data.type in ['Flat', 'Plot', 'Shop'] &&
+             data.category in ['Buy', 'Rent'] &&
+             data.priceInLakhs is number && data.priceInLakhs > 0 && data.priceInLakhs <= 50000 &&
+             data.location is string && data.location.size() >= 2 && data.location.size() <= 60 &&
+             data.bhk is int && data.bhk >= 0 && data.bhk <= 20 &&
+             data.areaSqFt is int && data.areaSqFt >= 50 && data.areaSqFt <= 1000000 &&
+             data.description is string && data.description.size() <= 800 &&
+             data.images is list && data.images.size() <= 5 &&
+             (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 180000)) &&
+             data.status in ['pending', 'approved', 'rejected'];
+    }
+
+    function isValidLead(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 15 &&
+             data.type in ['buy', 'redevelopment', 'jv'] &&
+             data.propertyId is string && data.propertyId.size() <= 128 &&
+             data.propertyTitle is string && data.propertyTitle.size() <= 140 &&
+             data.societyName is string && data.societyName.size() <= 120 &&
+             data.area is string && data.area.size() <= 100 &&
+             data.totalFlats is int && data.totalFlats >= 0 && data.totalFlats <= 5000 &&
+             data.plotSizeSqFt is int && data.plotSizeSqFt >= 0 && data.plotSizeSqFt <= 10000000 &&
+             data.roadWidth is string && data.roadWidth.size() <= 40 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.contacted is bool;
+    }
+
+    function isValidFavorite(data, propertyId) {
+      return data.propertyId is string && data.propertyId == propertyId && data.propertyId.size() <= 128;
+    }
+
+    function isValidAdminRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Admins
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'email', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'createdAt']) &&
+                       isValidAdminRecord(incoming(), userId) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 2. Properties (Approved listings readable by signed-in users; managed by Admin)
+    match /properties/{propertyId} {
+      allow get: if isSignedIn() && isValidId(propertyId) && (existing().status == 'approved' || isAdmin());
+      allow list: if isSignedIn() && (existing().status == 'approved' || isAdmin());
+
+      allow create: if isAdmin() && isValidId(propertyId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'title', 'priceInLakhs', 'priceDisplay', 'location', 'bhk', 'carpetAreaSqFt',
+                         'type', 'category', 'floor', 'facing', 'furnished', 'parking', 'reraNumber',
+                         'description', 'images', 'verified', 'featured', 'status', 'ownerUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'priceInLakhs', 'priceDisplay', 'location', 'bhk', 'carpetAreaSqFt',
+                         'type', 'category', 'floor', 'facing', 'furnished', 'parking', 'reraNumber',
+                         'description', 'images', 'verified', 'featured', 'status', 'ownerUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidProperty(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isAdmin() && isValidId(propertyId) &&
+                       isValidProperty(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'priceInLakhs', 'priceDisplay', 'location', 'bhk', 'carpetAreaSqFt',
+                         'type', 'category', 'floor', 'facing', 'furnished', 'parking', 'reraNumber',
+                         'description', 'images', 'verified', 'featured', 'status', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(propertyId);
+    }
+
+    // 3. User Listings (Submitted free by users; approved/rejected by Admin)
+    match /user_listings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(listingId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll([
+                         'userId', 'ownerName', 'mobile', 'type', 'category', 'priceInLakhs',
+                         'location', 'bhk', 'areaSqFt', 'description', 'images', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'ownerName', 'mobile', 'type', 'category', 'priceInLakhs',
+                         'location', 'bhk', 'areaSqFt', 'description', 'images', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserListing(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isAdmin() && isValidId(listingId) &&
+                       isValidUserListing(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(listingId) &&
+                       ((existing().userId == request.auth.uid && existing().status == 'pending') || isAdmin());
+    }
+
+    // 4. Leads (Buy, Redevelopment, JV inquiries)
+    match /leads/{leadId} {
+      allow get: if isSignedIn() && isValidId(leadId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(leadId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().contacted == false &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'mobile', 'type', 'propertyId', 'propertyTitle',
+                         'societyName', 'area', 'totalFlats', 'plotSizeSqFt', 'roadWidth',
+                         'notes', 'contacted', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'mobile', 'type', 'propertyId', 'propertyTitle',
+                         'societyName', 'area', 'totalFlats', 'plotSizeSqFt', 'roadWidth',
+                         'notes', 'contacted', 'createdAt'
+                       ]) &&
+                       isValidLead(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+      allow update: if isAdmin() && isValidId(leadId) &&
+                       isValidLead(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['contacted']);
+
+      allow delete: if isAdmin() && isValidId(leadId);
+    }
+
+    // 5. User Favorites Subcollection
+    match /users/{userId}/favorites/{propertyId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(propertyId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidId(propertyId) &&
+                       incoming().keys().hasAll(['propertyId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['propertyId', 'createdAt']) &&
+                       isValidFavorite(incoming(), propertyId) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+      allow update: if false;
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(propertyId);
+    }
+  }
+}

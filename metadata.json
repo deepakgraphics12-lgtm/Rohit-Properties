@@ -1,0 +1,6 @@
+{
+  "name": "Rohit Property",
+  "description": "Real estate property discovery, EMI calculator, redevelopment and joint venture leads, free property listing, and admin management for PCMC and PMC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

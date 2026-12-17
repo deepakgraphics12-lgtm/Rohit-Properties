@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "Property": {
+      "title": "Property",
+      "description": "Approved real estate listing managed by Rohit Property Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "priceInLakhs": { "type": "number" },
+        "priceDisplay": { "type": "string" },
+        "location": { "type": "string" },
+        "bhk": { "type": "integer" },
+        "carpetAreaSqFt": { "type": "integer" },
+        "type": { "type": "string", "enum": ["Flat", "Plot", "Shop"] },
+        "category": { "type": "string", "enum": ["Buy", "Rent", "Plot", "Shop"] },
+        "floor": { "type": "string" },
+        "facing": { "type": "string" },
+        "furnished": { "type": "string", "enum": ["Unfurnished", "Semi-Furnished", "Fully Furnished", "N/A"] },
+        "parking": { "type": "string" },
+        "reraNumber": { "type": "string" },
+        "description": { "type": "string" },
+        "images": { "type": "array" },
+        "verified": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["approved", "archived"] },
+        "ownerUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "title", "priceInLakhs", "priceDisplay", "location", "bhk", "carpetAreaSqFt",
+        "type", "category", "floor", "facing", "furnished", "parking", "reraNumber",
+        "description", "images", "verified", "featured", "status", "ownerUid",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "UserListing": {
+      "title": "UserListing",
+      "description": "Free property listing submitted by a user awaiting Admin approval.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "mobile": { "type": "string" },
+        "type": { "type": "string", "enum": ["Flat", "Plot", "Shop"] },
+        "category": { "type": "string", "enum": ["Buy", "Rent"] },
+        "priceInLakhs": { "type": "number" },
+        "location": { "type": "string" },
+        "bhk": { "type": "integer" },
+        "areaSqFt": { "type": "integer" },
+        "description": { "type": "string" },
+        "images": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "ownerName", "mobile", "type", "category", "priceInLakhs",
+        "location", "bhk", "areaSqFt", "description", "images", "status",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Customer inquiry or proposal lead (Buy, Redevelopment, or JV).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "mobile": { "type": "string" },
+        "type": { "type": "string", "enum": ["buy", "redevelopment", "jv"] },
+        "propertyId": { "type": "string" },
+        "propertyTitle": { "type": "string" },
+        "societyName": { "type": "string" },
+        "area": { "type": "string" },
+        "totalFlats": { "type": "integer" },
+        "plotSizeSqFt": { "type": "integer" },
+        "roadWidth": { "type": "string" },
+        "notes": { "type": "string" },
+        "contacted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "name", "mobile", "type", "propertyId", "propertyTitle",
+        "societyName", "area", "totalFlats", "plotSizeSqFt", "roadWidth",
+        "notes", "contacted", "createdAt"
+      ]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "Saved property reference scoped per user.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["propertyId", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Admin privilege record stored by UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Published real estate listings across PCMC and PMC."
+    },
+    "/user_listings/{listingId}": {
+      "schema": { "$ref": "#/entities/UserListing" },
+      "description": "User-submitted free property listings pending admin review."
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/Lead" },
+      "description": "Property, Redevelopment, and Joint Venture leads."
+    },
+    "/users/{userId}/favorites/{propertyId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "Per-user saved favorite properties."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized Rohit Property administrators."
+    }
+  }
+}
